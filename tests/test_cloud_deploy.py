@@ -122,7 +122,7 @@ class GuardTests(unittest.TestCase):
     def test_rollout_argv_rejects_metacharacters(self) -> None:
         with self.assertRaises(ValueError):
             rollout_status_argv("kubectl", "deployment", "default", "app;rm", 5)
-        argv = rollout_status_argv(r"C:\Tools\kubectl.exe", "deployment", "default", "api", 5)
+        argv = rollout_status_argv(os.path.join("tools", "kubectl.exe"), "deployment", "default", "api", 5)
         self.assertEqual(argv[1:], ["rollout", "status", "deployment/api", "-n", "default", "--timeout=5s"])
 
     def test_preview_is_not_an_apply(self) -> None:
