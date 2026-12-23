@@ -15,7 +15,7 @@ classifiers = [
     "Topic :: System :: Systems Administration",
 ]
 dependencies = [
-    "mcp[cli]>=1.30.0,<2",
+    "mcp[cli]>=1.30,<2",
     "kubernetes>=36.0.3,<37",
     "httpx>=0.28.1,<1",
     "pydantic>=2.13.5,<3",

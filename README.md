@@ -2,6 +2,7 @@
 
 > A Python **Model Context Protocol (MCP)** server for **Kubernetes**, **Red Hat OpenShift**, and managed cloud clusters (**AWS EKS, Azure AKS, GCP GKE**) — cluster overview, pod health diagnostics, container logs, OpenShift Routes, immutable `sha256` digest rollouts, and confirmation-gated rollbacks.
 
+[![Tests](https://github.com/Pawangunjkar/k8s-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/Pawangunjkar/k8s-mcp/actions/workflows/tests.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
 [![MCP Protocol](https://img.shields.io/badge/protocol-MCP-green.svg)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -150,6 +151,18 @@ uv run k8s-cloud-deploy-mcp
 ```
 
 ---
+
+## Safety
+
+- **Read-only mode:** set `MCP_READ_ONLY=true` and only the 17 tools that cannot change anything remotely are
+  offered. The other 6 are not registered at all, so the assistant cannot call them.
+- **Preview first:** these return a preview and do nothing until they are called again with `confirm=true`:
+  `k8s_scale`, `k8s_restart`, `k8s_apply`, `k8s_trigger_deployment_rollout`, `k8s_rollback_deployment`, `k8s_delete_pod`.
+- **Tool annotations:** every tool tells the client whether it only reads or can destroy something, so clients can
+  ask before running it.
+- **HTTP mode is private by default:** it listens on `127.0.0.1`. Any other address needs `MCP_AUTH_TOKEN`, and clients
+  must send `Authorization: Bearer <token>`. For Docker: `docker run -e MCP_AUTH_TOKEN=... -p 127.0.0.1:8080:8080 ...`.
+  Set `MCP_ALLOW_UNAUTHENTICATED=true` only behind a gateway that already checks callers.
 
 ## Development & Tests
 

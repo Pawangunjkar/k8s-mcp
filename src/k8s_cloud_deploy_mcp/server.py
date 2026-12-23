@@ -20,6 +20,7 @@ from mcp.server.fastmcp import FastMCP
 from k8s_cloud_deploy_mcp.kube import K8sHub
 from k8s_cloud_deploy_mcp.output import dump, fail
 from k8s_cloud_deploy_mcp.rollout import check_rollout, rollback, trigger_rollout
+from k8s_cloud_deploy_mcp.safety import confirm_first, install, run
 
 mcp = FastMCP(
     "k8s-cloud-deploy",
@@ -32,6 +33,21 @@ mcp = FastMCP(
         "Mutating tools k8s_trigger_deployment_rollout and k8s_rollback_deployment require confirm=true "
         "only after the user explicitly approves the preview. Image updates must be sha256 digests. "
         "The tag latest is rejected. Do not request Secret data; this server lists secret names only."
+    ),
+)
+
+# In read-only mode (MCP_READ_ONLY=true) only the read and local tools are registered.
+install(
+    mcp,
+    read=(
+        "k8s_status", "k8s_get_*", "k8s_list_*", "k8s_check_rollout_status", "k8s_pod_logs", "k8s_events",
+        "k8s_manage_openshift_routes_and_services",
+    ),
+    local=(
+        "k8s_connect", "k8s_disconnect",
+    ),
+    destructive=(
+        "k8s_trigger_deployment_rollout", "k8s_rollback_deployment", "k8s_delete_pod",
     ),
 )
 
@@ -335,6 +351,7 @@ def k8s_list_secret_names(namespace: str = "", session_name: str = "default") ->
 
 
 @mcp.tool()
+@confirm_first("scale the Deployment \"{name}\" to {replicas} replicas (namespace: \"{namespace}\"; empty means the session default; session: \"{session_name}\").")
 def k8s_scale(name: str, replicas: int, namespace: str = "", session_name: str = "default") -> str:
     """Scale a Deployment. This mutates the cluster. Use it only when the user asked to scale."""
     try:
@@ -344,6 +361,7 @@ def k8s_scale(name: str, replicas: int, namespace: str = "", session_name: str =
 
 
 @mcp.tool()
+@confirm_first("restart every pod of the Deployment \"{name}\" (namespace: \"{namespace}\"; empty means the session default; session: \"{session_name}\").")
 def k8s_restart(name: str, namespace: str = "", session_name: str = "default") -> str:
     """Roll a Deployment by setting restartedAt. This mutates the cluster."""
     try:
@@ -364,6 +382,7 @@ def k8s_delete_pod(pod: str, namespace: str = "", confirm: bool = False, session
 
 
 @mcp.tool()
+@confirm_first("apply this manifest on session \"{session_name}\":\n{manifest_yaml}")
 def k8s_apply(manifest_yaml: str, session_name: str = "default") -> str:
     """Create or patch a Deployment or ConfigMap from a single YAML document.
 
@@ -383,33 +402,7 @@ async def health_check(_request):
 
 
 def main() -> None:
-    transport = os.environ.get("MCP_TRANSPORT", "").strip().lower()
-    if not transport:
-        if "--http" in sys.argv:
-            transport = "streamable-http"
-        elif os.environ.get("K_SERVICE"):
-            transport = "streamable-http"
-        else:
-            transport = "stdio"
-
-    if transport in ("http", "streamable-http", "sse"):
-        port = int(os.environ.get("PORT", "8080"))
-        host = os.environ.get("HOST", "0.0.0.0")
-        mcp.settings.host = host
-        mcp.settings.port = port
-        mcp.settings.stateless_http = True
-        mcp.settings.json_response = True
-        try:
-            from mcp.server.transport_security import TransportSecuritySettings
-            mcp.settings.transport_security = TransportSecuritySettings(
-                enable_dns_rebinding_protection=False,
-            )
-        except ImportError:
-            pass
-        resolved = "sse" if transport == "sse" else "streamable-http"
-        mcp.run(transport=resolved)
-    else:
-        mcp.run(transport="stdio")
+    run(mcp)
 
 
 bootstrap()
