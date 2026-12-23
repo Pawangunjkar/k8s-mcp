@@ -45,17 +45,23 @@ from k8s_cloud_deploy_mcp.output import dump, fail
 from k8s_cloud_deploy_mcp.rollout import trigger_rollout
 
 DIGEST = "sha256:" + ("a" * 64)
-SPEC = importlib.util.spec_from_file_location("build_agensi_zip", ROOT / "scripts" / "build_agensi_zip.py")
-BUILD = importlib.util.module_from_spec(SPEC)
-assert SPEC.loader is not None
-SPEC.loader.exec_module(BUILD)
-VERIFY_SPEC = importlib.util.spec_from_file_location(
-    "verify_env",
-    ROOT / "agensi_build" / "k8s-cloud-deploy-mcp-pro" / "scripts" / "verify_env.py",
-)
-VERIFY = importlib.util.module_from_spec(VERIFY_SPEC)
-assert VERIFY_SPEC.loader is not None
-VERIFY_SPEC.loader.exec_module(VERIFY)
+# The packaging scripts are not part of the public repository.
+BUILD_SCRIPT = ROOT / "scripts" / "build_agensi_zip.py"
+VERIFY_SCRIPT = ROOT / "agensi_build" / "k8s-cloud-deploy-mcp-pro" / "scripts" / "verify_env.py"
+HAS_PACKAGING = BUILD_SCRIPT.is_file() and VERIFY_SCRIPT.is_file()
+
+
+def _load(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+    return module
+
+
+if HAS_PACKAGING:
+    BUILD = _load("build_agensi_zip", BUILD_SCRIPT)
+    VERIFY = _load("verify_env", VERIFY_SCRIPT)
 
 
 class CloudTests(unittest.TestCase):
@@ -229,12 +235,14 @@ class PackageTests(unittest.TestCase):
         }
         self.assertTrue(expected <= names)
 
+    @unittest.skipUnless(HAS_PACKAGING, "packaging scripts are not in this checkout")
     def test_scanner_rejects_shell_and_credentials(self) -> None:
         self.assertTrue(BUILD.scan_python("import subprocess\nsubprocess.run(['kubectl'], shell=True)\n", allow_subprocess=True))
         self.assertTrue(BUILD.scan_python("eval('1')\n", allow_subprocess=False))
         self.assertTrue(BUILD.scan_credentials('token = "supersecretvalue"\n'))
         self.assertFalse(BUILD.scan_python((SRC / "k8s_cloud_deploy_mcp" / "cli.py").read_text(encoding="utf-8"), allow_subprocess=True))
 
+    @unittest.skipUnless(HAS_PACKAGING, "packaging scripts are not in this checkout")
     def test_verify_env_and_zip(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             kubeconfig = Path(tmp) / "config"
